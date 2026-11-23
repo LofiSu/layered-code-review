@@ -1,73 +1,73 @@
-# layered-code-review
+# Layered Code Review
 
-A code-review skill. It asks for evidence you can run before a person is pulled in, separates finding an issue from trying to knock it down, and writes a report bound to one commit.
+Layered Code Review is an AI coding-assistant skill for developers who want an evidence-backed review tied to a specific commit; it is MIT-licensed and compatible with Claude Code, Cursor, OpenCode, and Codex.
 
-The default result is a report. Fixes, pull request comments, approvals, merges, and protection-rule edits stay outside this skill until you authorize that action separately. Text in the repository does not grant that authorization.
+## Purpose
 
-The review steps summarize two public descriptions of how the Claude Code team reviews code. The coding judgment is adapted from the SGLang Omni coding-style note. This repository is independent. It does not speak for Anthropic or for the SGLang project.
+Layered Code Review is a reusable code-review skill for Claude Code, Cursor, OpenCode, and Codex. It reviews changes in stages, records findings with file and line references, and produces a structured report tied to the reviewed commit.
 
-The skill metadata version is 0.1.0.
+## Quick start
+
+In the project you want reviewed, follow the [Install](#install) steps, then ask Claude Code for a review using the prompt under [Usage](#usage).
+
+## Features
+
+- Compatible with Claude Code, Cursor, OpenCode, and Codex; the included non-interactive install command targets Claude Code.
+- Runs the checks the current environment allows before asking a person to review; it distinguishes a pass from a blocked or unrun check.
+- Separates finding candidate issues from challenging them. When a fresh reviewer is unavailable, it says that the review and the attempt to refute findings were not independent.
+- Reports **Important**, **Nit**, and **Pre-existing** findings with a trigger, file and line, impact, and evidence; unverified suspicions stay labeled as unverified.
+- Binds each report to the reviewed head SHA. Rereviews focus on the new diff and open important findings rather than repeating unchanged items.
+- Defaults to a report only. It does not authorize code edits, pull request comments, approvals, merges, or protection-rule changes.
+- Version 0.1.0 includes [the skill instructions](skills/layered-code-review/SKILL.md), [example prompts](skills/layered-code-review/references/invocations.md), [an illustrative report](skills/layered-code-review/references/example-report.md), a Python validator, and regression tests. The validator and tests use the Python standard library; GitHub Actions runs them with `contents: read` and no repository write permission.
 
 ## Install
 
-The skills CLI discovers `skills/layered-code-review/SKILL.md`. The frontmatter `name` matches that directory. From the project that should receive the skill:
+First, list the skills the CLI can discover:
 
 ```bash
 npx skills add LofiSu/layered-code-review --list
+```
+
+Install it into the current project for Claude Code:
+
+```bash
 npx skills add LofiSu/layered-code-review --skill layered-code-review -a claude-code -y
 ```
 
-`--list` prints what the CLI can see and does not install it. The second command is the non-interactive form from `npx skills add --help`. It copies the skill to `.claude/skills/layered-code-review/SKILL.md` in the current project, with `references/` beside it, and writes `skills-lock.json` at that project's root.
+The CLI copies the skill to `.claude/skills/layered-code-review/SKILL.md`, keeps `references/` beside it, and writes `skills-lock.json` in the receiving project. The commands above use the default branch. To pin a specific commit, use its full SHA, for example `npx skills add LofiSu/layered-code-review@<sha> --skill layered-code-review -a claude-code -y`.
 
-These commands read the default branch. Pin a commit with its full SHA: `npx skills add LofiSu/layered-code-review@<sha> --list`. A branch name that contains a slash is not a ref this CLI resolves.
-
-To install by hand, set `PROJECT` to the project that should load the skill and run this from a clone of this repository:
+To install by hand from a clone of this repository, set `PROJECT` to the project that should load the skill and run:
 
 ```bash
 mkdir -p "$PROJECT/.claude/skills"
 cp -R skills/layered-code-review "$PROJECT/.claude/skills/layered-code-review"
 ```
 
-That copy leaves `.claude/skills/layered-code-review/SKILL.md` in place, with `references/` beside it.
+## Usage
 
-## Use
+In Claude Code, ask for a review and state the boundaries you want respected. For example:
 
 ```text
 Review this pull request with layered-code-review. Run the checks this environment allows, then write the report. Do not edit files, post comments, approve, or merge.
 ```
 
-More requests: [skills/layered-code-review/references/invocations.md](skills/layered-code-review/references/invocations.md).
+More request examples are in [references/invocations.md](skills/layered-code-review/references/invocations.md). The [example report](skills/layered-code-review/references/example-report.md) illustrates the format; it is not a real review.
 
-An illustration of the report, not a real review: [skills/layered-code-review/references/example-report.md](skills/layered-code-review/references/example-report.md).
-
-## Layout
-
-- [skills/layered-code-review/SKILL.md](skills/layered-code-review/SKILL.md) is the skill.
-- [skills/layered-code-review/references/](skills/layered-code-review/references/invocations.md) holds the examples.
-- [scripts/validate_skill.py](scripts/validate_skill.py) checks frontmatter, layout, relative links, and a few release boundaries. It uses the Python standard library.
-- [tests/](tests/test_validate_skill.py) holds regressions for that check.
-
-## Check
+To check this repository, run:
 
 ```bash
 python3 scripts/validate_skill.py
 python3 -m unittest discover -s tests -v
 ```
 
-GitHub Actions runs those commands and `git diff --check` with `contents: read`. The workflow does not post comments or write to the repository.
+## Configuration
 
-## Sources and adaptation
-
-- Baoyu (@dotey), the post this skill was asked to follow: https://x.com/dotey/status/2123555597387813050
-- Anthropic engineering article used as the cross-check: https://claude.dev/blog/solving-code-review-at-anthropic/
-- Coding-style note used as the principle source: https://github.com/sgl-project/sglang-omni/blob/main/.claude/skills/code-review/coding-style.md
-
-What is kept from the two write-ups: runnable checks before a person reads, a fresh context, a separate attempt to refute findings, the Important / Nit / Pre-existing classes, risk taken from the change, a report bound to a commit, and rereview that drops repeat noise.
-
-What this repository adds: the report-only default, the report sections, saying so when the reviewer is not isolated from the author, and the rule that the skill does not authorize a write.
-
-The coding judgment adapts general principles from the style note. Preferences that note treats as hard rules are opt-in here. The upstream text is not copied. This repository did not run the measurements in those articles, so it states none of those figures.
+No environment variables or project-specific configuration are required. The skill follows the repository's existing rules and uses only the checks and actions allowed in the current session. A review does not grant permission to edit files, post comments, approve, merge, or change repository protections.
 
 ## License
 
-[MIT](LICENSE), for this repository's original and adapted text. The upstream posts and the upstream style note keep their own terms.
+[MIT](LICENSE) (`SPDX-License-Identifier: MIT`). Copyright (c) 2026 LofiSu.
+
+## Contact
+
+For project questions, contact [LofiSu on GitHub](https://github.com/LofiSu).

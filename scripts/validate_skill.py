@@ -8,16 +8,15 @@ import sys
 from pathlib import Path
 
 SKILL_DIRECTORY = Path("skills") / "layered-code-review"
-SOURCE_URLS = (
-    "https://x.com/dotey/status/2123555597387813050",
-    "https://claude.dev/blog/solving-code-review-at-anthropic/",
-    "https://github.com/sgl-project/sglang-omni/blob/main/.claude/skills/code-review/coding-style.md",
-)
 INSTALL_COMMAND = (
     "npx skills add LofiSu/layered-code-review --skill layered-code-review "
     "-a claude-code -y"
 )
 LIST_COMMAND = "npx skills add LofiSu/layered-code-review --list"
+PINNED_INSTALL_COMMAND = (
+    "npx skills add LofiSu/layered-code-review@<sha> --skill layered-code-review "
+    "-a claude-code -y"
+)
 MANUAL_SKILL_PATH = ".claude/skills/layered-code-review/SKILL.md"
 REQUIRED_SNIPPETS = (
     "Important",
@@ -62,6 +61,7 @@ def default_root() -> Path:
 def validate_repository(root: Path) -> list[str]:
     """Return release-contract violations for root. An empty list means it holds."""
     errors: list[str] = []
+    errors.extend(symlink_escapes(root))
     errors.extend(forbidden_files(root))
     errors.extend(text_file_hazards(root))
     errors.extend(skill_layout(root))
@@ -142,9 +142,6 @@ def skill_document(root: Path, skill_path: Path) -> list[str]:
     for snippet in REQUIRED_SNIPPETS:
         if snippet not in body:
             errors.append(f"{relative}: missing required text {snippet!r}")
-    for url in SOURCE_URLS:
-        if url not in text:
-            errors.append(f"{relative}: missing source {url}")
     return [f"{relative}: {error}" if not error.startswith(relative) else error for error in errors]
 
 
@@ -198,7 +195,13 @@ def frontmatter_errors(frontmatter: dict[str, str | dict[str, str]], directory_n
 
 def readmes(root: Path) -> list[str]:
     errors: list[str] = []
-    required = (INSTALL_COMMAND, LIST_COMMAND, MANUAL_SKILL_PATH, "0.1.0", *SOURCE_URLS)
+    required = (
+        INSTALL_COMMAND,
+        LIST_COMMAND,
+        PINNED_INSTALL_COMMAND,
+        MANUAL_SKILL_PATH,
+        "0.1.0",
+    )
     for name in ("README.md", "README.zh-CN.md"):
         path = root / name
         if not path.is_file():
@@ -248,7 +251,7 @@ def relative_links(root: Path) -> list[str]:
             except ValueError:
                 errors.append(f"{relative}: link escapes the repository: {target}")
                 continue
-            if not destination.is_file():
+            if not destination.exists():
                 errors.append(f"{relative}: missing link target {target}")
     return errors
 
@@ -329,16 +332,37 @@ def link_target(raw: str) -> str | None:
 
 def iter_files(root: Path) -> list[Path]:
     files: list[Path] = []
+    root_resolved = root.resolve()
     for path in sorted(root.rglob("*")):
         if ".git" in path.parts or "__pycache__" in path.parts:
             continue
+        if path.is_symlink():
+            try:
+                path.resolve().relative_to(root_resolved)
+            except (OSError, RuntimeError, ValueError):
+                continue
         if path.is_file():
             files.append(path)
     return files
 
 
+def symlink_escapes(root: Path) -> list[str]:
+    errors: list[str] = []
+    root_resolved = root.resolve()
+    for path in sorted(root.rglob("*")):
+        if ".git" in path.parts or "__pycache__" in path.parts or not path.is_symlink():
+            continue
+        try:
+            path.resolve().relative_to(root_resolved)
+        except ValueError:
+            errors.append(f"{display(root, path)}: symlink escapes the repository")
+        except (OSError, RuntimeError):
+            errors.append(f"{display(root, path)}: symlink target cannot be resolved")
+    return errors
+
+
 def display(root: Path, path: Path) -> str:
-    return path.resolve().relative_to(root.resolve()).as_posix()
+    return path.relative_to(root).as_posix()
 
 
 if __name__ == "__main__":

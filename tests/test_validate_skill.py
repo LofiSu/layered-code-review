@@ -15,7 +15,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 from scripts.validate_skill import (
     INSTALL_COMMAND,
-    SOURCE_URLS,
+    PINNED_INSTALL_COMMAND,
     default_root,
     main,
     validate_repository,
@@ -62,6 +62,23 @@ class ValidateSkillTests(unittest.TestCase):
             errors = validate_repository(root)
             self.assertTrue(any("missing-report.md" in error for error in errors), errors)
 
+    def test_existing_directory_link_is_accepted(self) -> None:
+        with cloned_repository() as root:
+            append(root / "README.md", "\n[References](skills/layered-code-review/references/)\n")
+            errors = validate_repository(root)
+            self.assertFalse(any("missing link target" in error for error in errors), errors)
+
+    def test_external_file_symlink_is_reported_without_crashing(self) -> None:
+        with cloned_repository() as root:
+            outside = root.parent / "outside.txt"
+            outside.write_text("outside the repository\n", encoding="utf-8")
+            (root / "outside.txt").symlink_to(outside)
+            errors = validate_repository(root)
+            self.assertTrue(
+                any("outside.txt: symlink escapes the repository" in error for error in errors),
+                errors,
+            )
+
     def test_private_key_block_is_rejected(self) -> None:
         with cloned_repository() as root:
             append(root / "README.md", "\n" + "-----BEGIN " + "PRIVATE KEY-----\n")
@@ -97,12 +114,6 @@ class ValidateSkillTests(unittest.TestCase):
             errors = validate_repository(root)
             self.assertTrue(any("trailing whitespace" in error for error in errors), errors)
 
-    def test_removed_source_url_is_rejected(self) -> None:
-        with cloned_repository() as root:
-            replace_once(skill_path(root), SOURCE_URLS[0], "https://example.com/removed-source")
-            errors = validate_repository(root)
-            self.assertTrue(any(SOURCE_URLS[0] in error for error in errors), errors)
-
     def test_non_utf8_file_is_reported(self) -> None:
         with cloned_repository() as root:
             (root / "notes.bin").write_bytes(b"\xff\xfe not text")
@@ -115,6 +126,15 @@ class ValidateSkillTests(unittest.TestCase):
             replace_once(root / "README.md", INSTALL_COMMAND, "npx skills add example/other")
             errors = validate_repository(root)
             self.assertTrue(any("README.md: missing " + INSTALL_COMMAND in error for error in errors), errors)
+
+    def test_pinned_install_command_drift_is_rejected(self) -> None:
+        with cloned_repository() as root:
+            replace_once(root / "README.md", PINNED_INSTALL_COMMAND, "npx skills add example/other@<sha> --list")
+            errors = validate_repository(root)
+            self.assertTrue(
+                any("README.md: missing " + PINNED_INSTALL_COMMAND in error for error in errors),
+                errors,
+            )
 
 
 @contextmanager

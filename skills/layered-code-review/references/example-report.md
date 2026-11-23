@@ -23,7 +23,7 @@ No command was run. This illustration has no repository to execute. The absence 
 
 ### Nit
 
-`payments/retry.py:12`. The delay helper's name does not say it returns milliseconds. A caller can pass seconds and sleep for the wrong interval. Non-blocking. Worth one rename if that helper is touched anyway.
+`payments/retry.py:12`. If a new caller interprets the returned value as seconds, it can sleep 1,000× longer than intended. Evidence: the helper returns a millisecond value at line 14, while the existing retry path converts it to seconds before calling `time.sleep` at line 31. The generic name `delay` hides that unit. Non-blocking; consider `delay_ms` if the helper gains another caller.
 
 ### Pre-existing
 
